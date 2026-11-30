@@ -1,0 +1,8 @@
+.env
+.venv
+.git
+.pytest_cache
+__pycache__
+tests
+graphify-out
+*.db

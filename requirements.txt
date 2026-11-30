@@ -1,4 +1,6 @@
-discord.py
-python-dotenv
-sqlalchemy
-google-genai
+discord.py>=2.7,<3
+google-genai>=3.6,<4
+SQLAlchemy[asyncio]>=2.0,<3
+asyncpg>=0.30
+aiosqlite>=0.20
+python-dotenv>=1.0
