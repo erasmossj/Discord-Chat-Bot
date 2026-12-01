@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import select, text
 
 from bot.ai import Turn
-from bot.db import STATUS_ERROR, Base, Database, DiscordUser, Interaction, normalize_database_url
+from bot.db import STATUS_ERROR, Base, Database, DiscordGuild, DiscordUser, Interaction, normalize_database_url
 
 
 @pytest.mark.parametrize(
@@ -60,6 +60,16 @@ async def test_save_creates_and_updates_user(db):
     assert users[0].last_seen_at >= users[0].created_at
 
 
+async def test_save_creates_and_renames_guild(db):
+    await db.save_interaction(interaction(100, guild_id=7), "user", "Old server name")
+    await db.save_interaction(interaction(101, guild_id=7), "user", "New server name")
+    await db.save_interaction(interaction(102), "user", None)  # DM: no guild
+
+    async with db._sessions() as session:
+        guilds = (await session.execute(select(DiscordGuild))).scalars().all()
+    assert [(g.id, g.name) for g in guilds] == [(7, "New server name")]
+
+
 async def test_recent_history_is_scoped_limited_and_chronological(db):
     for message_id in (100, 101, 102, 103):
         await db.save_interaction(interaction(message_id), "user")
@@ -77,9 +87,9 @@ async def test_postgres_tables_have_row_level_security(db):
         pytest.skip("PostgreSQL only")
     async with db.engine.connect() as conn:
         rows = await conn.execute(
-            text("SELECT relname, relrowsecurity FROM pg_class WHERE relname IN ('discord_users', 'interactions')")
+            text("SELECT relname, relrowsecurity FROM pg_class WHERE relname IN ('discord_users', 'discord_guilds', 'interactions')")
         )
-        assert dict(rows.all()) == {"discord_users": True, "interactions": True}
+        assert dict(rows.all()) == {"discord_users": True, "discord_guilds": True, "interactions": True}
 
 
 async def test_recent_history_with_zero_limit(db):

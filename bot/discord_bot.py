@@ -95,7 +95,8 @@ class MessageHandler:
                 interaction.error = "Reply generated but could not be sent to Discord."
 
         try:
-            await self.db.save_interaction(interaction, author.display_name)
+            guild_name = message.guild.name if message.guild else None
+            await self.db.save_interaction(interaction, author.display_name, guild_name)
         except Exception:
             log.exception("Failed to save interaction %s", message.id)
 

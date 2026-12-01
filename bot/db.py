@@ -59,6 +59,17 @@ class DiscordUser(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class DiscordGuild(Base):
+    """A server the bot has answered in, so metrics can show its name instead of the id."""
+
+    __tablename__ = "discord_guilds"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    name: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class Interaction(Base):
     """One message sent to the bot and its reply.
 
@@ -121,28 +132,37 @@ class Database:
             rows = (await session.execute(query)).all()
         return [Turn(user_message=msg, bot_reply=reply) for msg, reply in reversed(rows)]
 
-    async def save_interaction(self, interaction: Interaction, username: str) -> None:
-        """Store the interaction, creating the user or refreshing their name and last_seen_at."""
+    async def save_interaction(
+        self, interaction: Interaction, username: str, guild_name: str | None = None
+    ) -> None:
+        """Store the interaction, creating or refreshing its user (and server, when given)."""
+        now = _now()
         async with self._sessions.begin() as session:
-            await self._upsert_user(session, interaction.user_id, username)
+            await self._upsert(
+                session, DiscordUser, {"id": interaction.user_id, "username": username, "last_seen_at": now}
+            )
+            if interaction.guild_id is not None and guild_name is not None:
+                await self._upsert(
+                    session, DiscordGuild, {"id": interaction.guild_id, "name": guild_name, "last_seen_at": now}
+                )
             session.add(interaction)
 
-    async def _upsert_user(self, session: AsyncSession, user_id: int, username: str) -> None:
-        values = {"id": user_id, "username": username, "last_seen_at": _now()}
+    async def _upsert(self, session: AsyncSession, model: type[Base], values: dict) -> None:
+        """Insert the row, or update every given column but the id if it already exists."""
+        updates = {key: value for key, value in values.items() if key != "id"}
         dialect = self.engine.dialect.name
         if dialect in ("postgresql", "sqlite"):
             insert = postgresql.insert if dialect == "postgresql" else sqlite.insert
-            stmt = insert(DiscordUser).values(**values)
+            stmt = insert(model).values(**values)
             stmt = stmt.on_conflict_do_update(
-                index_elements=[DiscordUser.id],
-                set_={"username": stmt.excluded.username, "last_seen_at": stmt.excluded.last_seen_at},
+                index_elements=[model.id], set_={key: stmt.excluded[key] for key in updates}
             )
             await session.execute(stmt)
             return
 
-        user = await session.get(DiscordUser, user_id)
-        if user is None:
-            session.add(DiscordUser(**values))
+        row = await session.get(model, values["id"])
+        if row is None:
+            session.add(model(**values))
         else:
-            user.username = username
-            user.last_seen_at = values["last_seen_at"]
+            for key, value in updates.items():
+                setattr(row, key, value)
