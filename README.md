@@ -80,6 +80,7 @@ The transaction pooler (port 6543) is not supported, since asyncpg relies on pre
 ### Data model
 
 - `discord_users`: id, current display name, `created_at`, `last_seen_at`.
+- `discord_guilds`: id, current server name, `created_at`, `last_seen_at`.
 - `interactions`: one row per message answered (or not, if it failed): Discord ids (message, user, server, channel), message and reply, `status` (`ok`/`error`), error, model, latency and tokens, `created_at`. Rows are never deleted.
 
 Older versions used the `users` and `chat_history` tables. They are left untouched and are no longer used.
@@ -188,6 +189,7 @@ O transaction pooler (porta 6543) não é suportado, porque o asyncpg depende de
 ### Modelo de dados
 
 - `discord_users`: id, nome de exibição atual, `created_at`, `last_seen_at`.
+- `discord_guilds`: id, nome atual do servidor, `created_at`, `last_seen_at`.
 - `interactions`: uma linha por mensagem respondida (ou não, em caso de falha): ids do Discord (mensagem, usuário, servidor, canal), mensagem e resposta, `status` (`ok`/`error`), erro, modelo, latência e tokens, `created_at`. As linhas nunca são apagadas.
 
 Versões anteriores usavam as tabelas `users` e `chat_history`. Elas não são alteradas e deixaram de ser usadas.

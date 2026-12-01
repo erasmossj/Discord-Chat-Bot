@@ -27,7 +27,7 @@ def make_message(content="hi", mentions=(), reference=None, author_bot=False, gu
         mentions=list(mentions),
         reference=reference,
         channel=channel,
-        guild=SimpleNamespace(id=guild_id) if guild_id else None,
+        guild=SimpleNamespace(id=guild_id, name="Study group") if guild_id else None,
         reply=AsyncMock(),
     )
 
@@ -132,7 +132,7 @@ def handler():
 
 
 def saved(handler):
-    interaction, username = handler.db.save_interaction.await_args.args
+    interaction, username, _guild_name = handler.db.save_interaction.await_args.args
     return interaction, username
 
 
@@ -149,6 +149,7 @@ async def test_handle_replies_and_saves_interaction(handler):
 
     interaction, username = saved(handler)
     assert username == "Ana"
+    assert handler.db.save_interaction.await_args.args[2] == "Study group"
     assert (interaction.id, interaction.user_id, interaction.guild_id, interaction.channel_id) == (123, 1, 5, 10)
     assert interaction.user_message == "hello"
     assert interaction.bot_reply == "x" * 2500
@@ -161,6 +162,7 @@ async def test_handle_records_dm_without_guild(handler):
     handler.ai.reply.return_value = Reply("ok", 1, None, None)
     await handler.handle(make_message(guild_id=None), BOT)
     assert saved(handler)[0].guild_id is None
+    assert handler.db.save_interaction.await_args.args[2] is None
 
 
 async def test_handle_ai_error_sends_fallback_and_saves_error(handler):
