@@ -10,6 +10,7 @@ DEFAULT_SYSTEM_PROMPT = (
     "Keep your answers short and conversational."
 )
 DEFAULT_ERROR_REPLY = "Sorry, I couldn't generate a reply right now. Please try again in a moment."
+DEFAULT_STARTUP_MESSAGE = "I'm back online!"
 
 
 class ConfigError(ValueError):
@@ -26,6 +27,9 @@ class Settings:
     history_limit: int = 5
     error_reply: str = DEFAULT_ERROR_REPLY
     log_level: str = "INFO"
+    creator_id: int | None = None
+    startup_channel_id: int | None = None
+    startup_message: str = DEFAULT_STARTUP_MESSAGE
 
 
 def _required(env: Mapping[str, str], name: str) -> str:
@@ -57,6 +61,15 @@ def _history_limit(env: Mapping[str, str]) -> int:
     return limit
 
 
+def _discord_id(env: Mapping[str, str], name: str) -> int | None:
+    raw = env.get(name, "").strip()
+    if not raw:
+        return None
+    if not raw.isdigit():
+        raise ConfigError(f"{name} must be a Discord ID (digits only), got {raw!r}.")
+    return int(raw)
+
+
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     env = os.environ if env is None else env
     return Settings(
@@ -68,4 +81,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         history_limit=_history_limit(env),
         error_reply=env.get("ERROR_REPLY", "").strip() or DEFAULT_ERROR_REPLY,
         log_level=env.get("LOG_LEVEL", "").strip().upper() or "INFO",
+        creator_id=_discord_id(env, "CREATOR_ID"),
+        startup_channel_id=_discord_id(env, "STARTUP_CHANNEL_ID"),
+        startup_message=env.get("STARTUP_MESSAGE", "").strip() or DEFAULT_STARTUP_MESSAGE,
     )
