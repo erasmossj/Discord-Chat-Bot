@@ -50,6 +50,9 @@ A personal project to experiment with large language models (LLMs) inside Discor
    | `HISTORY_LIMIT` | no | Past interactions sent as context. Default `5`. |
    | `ERROR_REPLY` | no | Message sent when the answer cannot be generated. |
    | `LOG_LEVEL` | no | `DEBUG`, `INFO` (default), `WARNING`… |
+   | `CREATOR_ID` | no | Your Discord user ID. The bot is told when its creator is talking, and that anyone else claiming to be the creator is not. |
+   | `STARTUP_CHANNEL_ID` | no | Channel ID where the bot posts a message every time it starts (deploys and restarts). |
+   | `STARTUP_MESSAGE` | no | Text of that message. Default: `I'm back online!` |
 
    The SDK uses the Gemini API `v1` by default. Aliases such as `gemini-flash-latest` and some `-preview` models only exist on `v1beta`; to use them, also set `GOOGLE_GENAI_API_VERSION=v1beta`.
 
@@ -159,6 +162,9 @@ Projeto pessoal para experimentar aplicações com modelos de linguagem (LLMs) d
    | `HISTORY_LIMIT` | não | Quantas interações anteriores vão como contexto. Padrão `5`. |
    | `ERROR_REPLY` | não | Mensagem enviada quando não dá para gerar a resposta. |
    | `LOG_LEVEL` | não | `DEBUG`, `INFO` (padrão), `WARNING`… |
+   | `CREATOR_ID` | não | Seu ID de usuário no Discord. O bot é avisado quando quem fala é o criador, e de que qualquer outra pessoa que diga ser o criador não é. |
+   | `STARTUP_CHANNEL_ID` | não | ID do canal onde o bot manda uma mensagem toda vez que inicia (deploys e reinícios). |
+   | `STARTUP_MESSAGE` | não | Texto dessa mensagem. Padrão: `I'm back online!` |
 
    O SDK usa a API `v1` do Gemini por padrão. Aliases como `gemini-flash-latest` e alguns modelos `-preview` só existem na `v1beta`; para usá-los, defina também `GOOGLE_GENAI_API_VERSION=v1beta`.
 

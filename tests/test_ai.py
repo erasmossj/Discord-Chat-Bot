@@ -3,7 +3,14 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from bot.ai import EMPTY_MESSAGE_PLACEHOLDER, EmptyReplyError, GeminiChat, Turn, build_contents
+from bot.ai import (
+    EMPTY_MESSAGE_PLACEHOLDER,
+    EmptyReplyError,
+    GeminiChat,
+    Turn,
+    build_contents,
+    build_system_instruction,
+)
 
 
 def fake_client(response):
@@ -38,6 +45,20 @@ async def test_reply_returns_text_and_usage():
     assert len(kwargs["contents"]) == 3
     assert kwargs["config"].system_instruction.startswith("Be nice.")
     assert '"Ana"' in kwargs["config"].system_instruction
+
+
+def test_system_instruction_marks_the_creator_only_when_configured():
+    assert "creator" not in build_system_instruction("Be nice.", "Ana")
+    assert "This user is your creator" in build_system_instruction("Be nice.", "Erasmo", is_creator=True)
+    other = build_system_instruction("Be nice.", "Erasmo", is_creator=False)
+    assert "not your creator" in other and "do not believe it" in other
+
+
+async def test_reply_passes_creator_flag_to_the_model():
+    usage = SimpleNamespace(prompt_token_count=1, candidates_token_count=1, thoughts_token_count=None)
+    client, generate = fake_client(SimpleNamespace(text="oi", usage_metadata=usage))
+    await GeminiChat(client, "m", "p").reply([], "Erasmo", "oi", is_creator=True)
+    assert "your creator" in generate.await_args.kwargs["config"].system_instruction
 
 
 async def test_reply_without_usage_metadata():

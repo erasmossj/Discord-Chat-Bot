@@ -77,9 +77,11 @@ class MessageHandler:
             model=self.ai.model,
         )
 
+        creator_id = self.settings.creator_id
+        is_creator = None if creator_id is None else author.id == creator_id
         try:
             async with message.channel.typing():
-                reply = await self.ai.reply(history, author.display_name, content)
+                reply = await self.ai.reply(history, author.display_name, content, is_creator=is_creator)
         except Exception as exc:
             log.exception("Failed to generate a reply to message %s", message.id)
             interaction.status = STATUS_ERROR
@@ -120,6 +122,20 @@ class MessageHandler:
         return True
 
 
+async def announce_startup(client: discord.Client, channel_id: int, message: str) -> None:
+    """Post the "back online" message. Failures are logged, never raised: the bot keeps running."""
+    try:
+        channel = client.get_channel(channel_id) or await client.fetch_channel(channel_id)
+        if not hasattr(channel, "send"):  # e.g. a category or forum
+            log.warning("Channel %s does not accept messages; skipping the startup message", channel_id)
+            return
+        await channel.send(message)
+    except (discord.HTTPException, discord.InvalidData):
+        log.warning("Could not send the startup message to channel %s", channel_id, exc_info=True)
+    else:
+        log.info("Startup message sent to channel %s", channel_id)
+
+
 class ChatBot(discord.Client):
     def __init__(self, handler: MessageHandler) -> None:
         intents = discord.Intents.default()
@@ -132,12 +148,18 @@ class ChatBot(discord.Client):
             ),
         )
         self.handler = handler
+        self._announced = False
 
     async def setup_hook(self) -> None:
         await self.handler.db.create_tables()
 
     async def on_ready(self) -> None:
         log.info("Online as %s (id %s)", self.user, self.user.id)
+        # on_ready fires again after reconnects; announce only once per process start.
+        channel_id = self.handler.settings.startup_channel_id
+        if channel_id is not None and not self._announced:
+            self._announced = True
+            await announce_startup(self, channel_id, self.handler.settings.startup_message)
 
     async def on_message(self, message: discord.Message) -> None:
         if await should_reply(message, self.user):
