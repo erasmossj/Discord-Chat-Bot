@@ -8,7 +8,14 @@ import pytest
 from bot.ai import Reply, Turn
 from bot.config import Settings
 from bot.db import STATUS_ERROR, STATUS_OK
-from bot.discord_bot import MessageHandler, should_reply, split_message, strip_bot_mention
+from bot.discord_bot import (
+    ChatBot,
+    MessageHandler,
+    announce_startup,
+    should_reply,
+    split_message,
+    strip_bot_mention,
+)
 
 BOT = SimpleNamespace(id=999)
 
@@ -143,7 +150,7 @@ async def test_handle_replies_and_saves_interaction(handler):
     await handler.handle(message, BOT)
 
     handler.db.recent_history.assert_awaited_once_with(1, 10, 3)
-    handler.ai.reply.assert_awaited_once_with([Turn("a", "b")], "Ana", "hello")
+    handler.ai.reply.assert_awaited_once_with([Turn("a", "b")], "Ana", "hello", is_creator=None)
     message.reply.assert_awaited_once_with("x" * 2000)
     message.channel.send.assert_awaited_once_with("x" * 500)
 
@@ -156,6 +163,14 @@ async def test_handle_replies_and_saves_interaction(handler):
     assert interaction.status == STATUS_OK
     assert (interaction.latency_ms, interaction.prompt_tokens, interaction.output_tokens) == (40, 10, 20)
     assert interaction.model == "gemini-test"
+
+
+@pytest.mark.parametrize(("creator_id", "expected"), [(1, True), (42, False)])
+async def test_handle_tells_the_model_whether_the_author_is_the_creator(handler, creator_id, expected):
+    handler.settings = Settings(**{**handler.settings.__dict__, "creator_id": creator_id})
+    handler.ai.reply.return_value = Reply("ok", 1, None, None)
+    await handler.handle(make_message(), BOT)  # author id is 1
+    assert handler.ai.reply.await_args.kwargs["is_creator"] is expected
 
 
 async def test_handle_records_dm_without_guild(handler):
@@ -203,3 +218,51 @@ async def test_handle_survives_save_failure(handler):
     handler.ai.reply.return_value = Reply("ok", 1, None, None)
     handler.db.save_interaction.side_effect = OSError("db down")
     await handler.handle(make_message(), BOT)  # must not raise
+
+
+# Startup announcement
+
+
+async def test_announce_startup_uses_cached_or_fetched_channel():
+    channel = SimpleNamespace(send=AsyncMock())
+    cached = SimpleNamespace(get_channel=lambda _id: channel, fetch_channel=AsyncMock())
+    await announce_startup(cached, 5, "Voltei!")
+    channel.send.assert_awaited_once_with("Voltei!")
+    cached.fetch_channel.assert_not_awaited()
+
+    fetched = SimpleNamespace(get_channel=lambda _id: None, fetch_channel=AsyncMock(return_value=channel))
+    await announce_startup(fetched, 5, "Voltei!")
+    fetched.fetch_channel.assert_awaited_once_with(5)
+
+
+async def test_announce_startup_never_raises():
+    missing = SimpleNamespace(get_channel=lambda _id: None, fetch_channel=AsyncMock(side_effect=http_error(discord.NotFound)))
+    await announce_startup(missing, 5, "Voltei!")
+
+    category = SimpleNamespace(get_channel=lambda _id: SimpleNamespace(), fetch_channel=AsyncMock())
+    await announce_startup(category, 5, "Voltei!")
+
+    channel = SimpleNamespace(send=AsyncMock(side_effect=http_error(discord.Forbidden)))
+    forbidden = SimpleNamespace(get_channel=lambda _id: channel, fetch_channel=AsyncMock())
+    await announce_startup(forbidden, 5, "Voltei!")
+
+
+async def test_on_ready_announces_once_per_process(handler, monkeypatch):
+    sent = AsyncMock()
+    monkeypatch.setattr("bot.discord_bot.announce_startup", sent)
+    monkeypatch.setattr(ChatBot, "user", SimpleNamespace(id=999))
+    handler.settings = Settings(**{**handler.settings.__dict__, "startup_channel_id": 5, "startup_message": "Voltei!"})
+    bot = ChatBot(handler)
+
+    await bot.on_ready()
+    await bot.on_ready()  # reconnect
+
+    sent.assert_awaited_once_with(bot, 5, "Voltei!")
+
+
+async def test_on_ready_without_startup_channel(handler, monkeypatch):
+    sent = AsyncMock()
+    monkeypatch.setattr("bot.discord_bot.announce_startup", sent)
+    monkeypatch.setattr(ChatBot, "user", SimpleNamespace(id=999))
+    await ChatBot(handler).on_ready()
+    sent.assert_not_awaited()

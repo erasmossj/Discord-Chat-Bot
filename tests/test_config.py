@@ -1,6 +1,6 @@
 import pytest
 
-from bot.config import DEFAULT_SYSTEM_PROMPT, ConfigError, load_settings
+from bot.config import DEFAULT_STARTUP_MESSAGE, DEFAULT_SYSTEM_PROMPT, ConfigError, load_settings
 
 REQUIRED = {
     "DISCORD_API_KEY": "token",
@@ -15,6 +15,25 @@ def test_defaults():
     assert settings.system_prompt == DEFAULT_SYSTEM_PROMPT
     assert settings.history_limit == 5
     assert settings.log_level == "INFO"
+    assert settings.creator_id is None
+    assert settings.startup_channel_id is None
+    assert settings.startup_message == DEFAULT_STARTUP_MESSAGE
+
+
+def test_creator_and_startup_settings():
+    settings = load_settings(
+        {**REQUIRED, "CREATOR_ID": " 691718858444374026 ", "STARTUP_CHANNEL_ID": "924856706083749899",
+         "STARTUP_MESSAGE": "Voltei!"}
+    )
+    assert settings.creator_id == 691718858444374026
+    assert settings.startup_channel_id == 924856706083749899
+    assert settings.startup_message == "Voltei!"
+
+
+@pytest.mark.parametrize("name", ["CREATOR_ID", "STARTUP_CHANNEL_ID"])
+def test_invalid_discord_id(name):
+    with pytest.raises(ConfigError, match=name):
+        load_settings({**REQUIRED, name: "@erasmo"})
 
 
 @pytest.mark.parametrize("name", sorted(REQUIRED))
